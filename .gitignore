@@ -55,3 +55,6 @@ docs/report/*.xdv
 # The built PDF and the file with my real name stay local (submission goes through the course form)
 docs/report/report.pdf
 docs/report/author.tex
+# Thai report: cover details (real name, student ID) and the built .docx/.pdf stay local
+docs/report-th/cover.local.json
+docs/report-th/out/

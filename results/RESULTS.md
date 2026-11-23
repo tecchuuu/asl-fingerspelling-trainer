@@ -487,5 +487,6 @@ The first version looked like a generic dashboard template (dark slate, green bu
 - Presented the whole project (about 5–10 min, demo slide cut; app shown only on request).
 - Feedback: no required changes. Fixing the known issues (T, one signer, O→C, Q→P) would be nice if possible; an LSTM for J/Z is optional ("if you want to try it").
 - Decision so far: no fixes planned; J/Z stays future work.
+- Final brief (posted ~2026-11-22, due 2026-12-07): a video of at least 15 min with camera on, and a PDF report with a fixed 7-chapter structure (Model Architecture and Evaluation weighted most). The report is now written in Thai: `docs/report-th/` (content in `content/*.txt`, new figures from `make_figures.py`, built by `build_th.py` + `word_finish.ps1`). Cover details with my name/ID live in the gitignored `cover.local.json`.
 
 ## 9. Report lines

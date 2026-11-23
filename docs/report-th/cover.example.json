@@ -1,0 +1,12 @@
+{
+  "_comment": "Copy to cover.local.json (gitignored) and fill in. Used on the cover and in the contribution table.",
+  "name": "ชื่อ นามสกุล",
+  "student_id": "16xxxxxxxx",
+  "section": "xxx",
+  "group_name": "งานเดี่ยว",
+  "lecturer": "อาจารย์ ...",
+  "department": "ภาควิชา ...",
+  "faculty": "คณะ ...",
+  "university": "มหาวิทยาลัย ...",
+  "video_link": ""
+}
