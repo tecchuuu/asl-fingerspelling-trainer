@@ -1,0 +1,63 @@
+= Chapter 4 | Model Architecture
+== System Overview {#sec:pipeline}
+The system is a chain of stages, shown in Figure {ref:fig:pipeline}. The part the author trained is the MLP. MediaPipe is a pre-trained model used as it is, without changes, and the remaining stages are calculations and rules written by the author. Table {ref:tab:stages} summarises what each stage does.
+FIG {#fig:pipeline} fig_pipeline.png | width=6.0 | The system pipeline, from the webcam image to the typed letter, and which parts run in the browser and on the server
+TABLE {#tab:stages} What each stage does | widths=22,50,28 | align=l,l,l | size=28
+| Stage | Job | Runs in |
+| Webcam | Sends 640 x 480 pixel frames, one at a time | Browser |
+| MediaPipe Hand Landmarker | Finds the hand and outputs 21 landmarks (x, y, z); about 98% of the system's time | Browser (JavaScript version) |
+| Normalisation | Removes position, size and aspect ratio, leaving 63 numbers (Chapter 3) | Server (Python) |
+| MLP | Turns the 63 numbers into a probability for each class | Server (PyTorch) |
+| Pinch guard | Rule that rules out the other class when the thumb tip touches the index tip | Server |
+| Gate | Decides when to type a letter, so flickering predictions are not typed | Browser |
+| Logging | Stores every typed letter in SQLite for the progress page | Server |
+== Main Model: Multilayer Perceptron (MLP) {#sec:mlp}
+=== Structure
+The MLP has three fully connected layers with 63, 256, 128 and 24 units, as in Figure {ref:fig:mlp} and Table {ref:tab:mlp}, for **52,376 trainable parameters** in total. The version used in the app has one extra output unit for the other class (Section {ref:sec:post}), so it has 52,505.
+FIG {#fig:mlp} fig_mlp.png | width=6.2 | The MLP: size of each layer and number of parameters between layers
+TABLE {#tab:mlp} MLP layers and parameter counts | widths=30,30,20,20 | align=l,l,r,r | size=28
+| Layer | Operation | Output size | Parameters |
+| Input | 63 numbers from the landmarks | 63 | 0 |
+| Hidden 1 | Linear, ReLU, dropout 0.3 | 256 | 16,384 |
+| Hidden 2 | Linear, ReLU, dropout 0.3 | 128 | 32,896 |
+| Output | Linear (raw scores, logits) | 24 | 3,096 |
+| Softmax | Turns scores into probabilities | 24 | 0 |
+| **Total** | | | **52,376** |
+A linear layer's parameter count is (inputs x outputs) + biases; for example, the first layer has 63 x 256 + 256 = 16,384.
+=== What Each Part Does
+- **Linear layers** multiply the input by weights and add a bias. Each unit learns to respond to one pattern of finger positions, such as the index and middle fingers held together or the thumb folded under the other fingers.
+- **ReLU** is max(0, x). It lets the model learn non-linear relationships; without an activation, stacking layers would be no better than one layer. ReLU is the standard choice and has no vanishing gradient problem at this depth.
+- **Dropout 0.3** [Srivastava et al., 2014] randomly switches off 30% of the units at every training step, so the model cannot rely too much on any single unit. This reduces overfitting, which is a risk because the data comes from one signer. Dropout only runs in training and is off in use.
+- **The output layer** gives one raw score per class, and **softmax** turns them into probabilities that sum to 1. The highest probability is the confidence the gate uses to decide.
+=== Why This Architecture
+- **The input is a fixed-length vector of 63 numbers** with no pixel grid and no time order, so an MLP fits best. A CNN suits images where neighbouring pixels are related, and an RNN or LSTM suits time sequences, which static letters do not need.
+- **Sized to the data:** the hidden layers are several times wider than the input so they can combine features in many ways, then narrow towards the output. Fifty thousand parameters is small next to ninety thousand training samples, so it does not overfit easily. The sizes 256 and 128 are a common pattern and were not tuned further, because the model is already close to its ceiling; the remaining errors come from the data (Chapter 6).
+- **Very fast:** one prediction takes only 0.07 ms, so the whole system runs in real time on a CPU without a GPU.
+== Comparison Model: Convolutional Neural Network (CNN) {#sec:cnn}
+The CNN takes a 64 x 64 pixel hand image and is structured as in Figure {ref:fig:cnn} and Table {ref:tab:cnn}. It has 3 blocks, each with a 3 x 3 convolution, batch normalisation [Ioffe & Szegedy, 2015], ReLU and 2 x 2 max pooling. Every block halves the image size and doubles the number of channels. Global average pooling then averages each channel to one value, followed by dropout 0.3 and a linear layer to 24 classes, for **96,792 parameters** in total.
+FIG {#fig:cnn} fig_cnn.png | width=6.4 | The CNN: data size after each block and number of parameters
+TABLE {#tab:cnn} CNN parts and parameter counts | widths=22,40,20,18 | align=l,l,c,r | size=28
+| Part | Operation | Output size | Parameters |
+| Input | RGB hand image | 3 x 64 x 64 | 0 |
+| Block 1 | Conv 3 x 3 (32 channels), BatchNorm, ReLU, MaxPool | 32 x 32 x 32 | 960 |
+| Block 2 | Conv 3 x 3 (64 channels), BatchNorm, ReLU, MaxPool | 64 x 16 x 16 | 18,624 |
+| Block 3 | Conv 3 x 3 (128 channels), BatchNorm, ReLU, MaxPool | 128 x 8 x 8 | 74,112 |
+| Head | Global average pool, dropout 0.3, linear | 24 | 3,096 |
+| **Total** | | | **96,792** |
+- **3 x 3 convolutions** find local patterns: the first block sees edges and lines, the next ones combine them into finger shapes and then hand shapes.
+- **Batch normalisation** rescales each layer's outputs during training, so the CNN trains stably with a normal learning rate.
+- **Max pooling** shrinks the image by keeping the strongest responses, so the next layer sees a wider area.
+- **Global average pooling** replaces flattening everything, which keeps the head down to 3,096 parameters.
+The CNN is deliberately in the same size range as the MLP (about twice as large), so the comparison measures **the type of input**, not model size. It uses the same training settings as the final MLP and took about 236 seconds per epoch on the CPU, 2.5 hours in total, while the MLP takes about 3 seconds per epoch.
+== Components after the Model {#sec:post}
+=== Gate: From Per-frame Predictions to Typed Letters
+The MLP predicts every frame, and while the hand changes shape the prediction flickers through several wrong letters, so predictions cannot be typed directly. The gate decides when a prediction becomes a typed letter, using the rules in Table {ref:tab:gate}.
+TABLE {#tab:gate} Gate rules | widths=30,70 | align=l,l | size=28
+| Rule | Detail |
+| Type a letter | The same letter wins 10 frames in a row with confidence of 0.8 or more |
+| No repeats while holding | Once typed, the same letter cannot be typed again until another letter is typed or the hand is gone for 5 frames |
+| Double letters (e.g. LL, SS) | While holding the shape, sliding the wrist sideways by 0.6 palm lengths or more types the letter again, the way signers show double letters; measuring in palm lengths makes it work at any distance from the camera |
+The gate passed 14 test cases on simulated frame sequences, such as the word HELLO, double letters, flickering predictions and the hand leaving the frame, in both the Python and JavaScript versions.
+=== The Other Class and the Pinch Guard
+The MLP is a closed-set classifier: it always has to pick a letter, even when the hand is not signing anything. In real use, a relaxed open hand was often typed as F. A confidence threshold could not fix this because these wrong predictions were highly confident. The author therefore added **a 25th class called other**, trained on 601 self-recorded non-letter hand shapes (open hand, hand at rest, waving, turning the hand), with another 201 kept aside for testing.
+The other class then caught the author's F as well, because all the other data was filmed from a camera looking down from above, and from that angle an F with three fingers spread looks like an open hand. A **pinch guard** rule was added: if the thumb tip (landmark 4) is closer to the index tip (landmark 8) than 0.35 palm lengths, the hand is making a deliberate shape (such as F, O or D), so the other class is ruled out. The value 0.35 comes from the data: 95% of the dataset's F samples have this distance at 0.31 or less, while most hands that are not signing are above 0.4. Chapter 5 shows the effect of adding the other class and the pinch guard.

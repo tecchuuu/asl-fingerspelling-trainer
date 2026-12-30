@@ -1,0 +1,23 @@
+= Chapter 1 | Introduction
+== Background and Motivation {#sec:background}
+Fingerspelling uses hand shapes to stand for letters, one at a time. It is used to spell names, places and words that have no sign of their own, so it is one of the first skills a sign language learner has to practise. Practising it takes a lot of repetition: the learner makes a letter, the teacher checks whether it is right, and the learner repeats it until the hand shape sticks. This takes much of the teacher's time, which would be better spent on harder parts such as grammar, facial expression and real conversation. When learners practise alone at home, nobody can tell them whether a hand shape is correct.
+This project therefore built **a practice tool, not a translator**, called Fingerspell: a web application that watches the learner's hand through a webcam and checks each letter in real time. Learners can drill on their own without a teacher present, while the teacher keeps teaching the rest of the course as usual. In business terms, the tool cuts the teacher's time spent on repetition drills and shows which letters each learner struggles with.
+The project uses American Sign Language (ASL) because there is no public Thai Sign Language fingerspelling dataset yet, but the whole pipeline would carry over to Thai Sign Language once data exists.
+== Objectives {#sec:objectives}
+1. To develop a deep learning model, trained from scratch, that classifies the 24 static ASL letters from a webcam.
+2. To compare two approaches, classifying hand landmarks with an MLP and classifying hand images directly with a CNN, in accuracy, size and speed.
+3. To tune the model by comparing at least two optimizers and other techniques: batch size, a learning-rate schedule, early stopping and dropout.
+4. To measure results on real webcam recordings made separately from the training data, not only on the dataset's test set.
+5. To build a working web application prototype for practice, quizzes and progress tracking.
+== Scope {#sec:scope}
+- The 24 static ASL letters (A to Y except J and Z), since J and Z need hand movement and a single still image cannot show them.
+- The app checks one letter at a time for practice. It does not cover whole-word signs, two-handed signs or sentence translation.
+- Webcam tests use one signer (the author) under different lighting and hand positions.
+- It is a proof of concept and has not yet been tried with real learners.
+== Success Criteria {#sec:targets}
+The following targets were set in the project proposal before any work began. Chapter 6 summarises the actual results.
+TABLE {#tab:targets} Project targets | widths=40,25,35 | align=l,c,l | size=28
+| Aspect | Target | Reason |
+| Macro F1 on the dataset's test set | 90% or more | The model must separate letters well on data it has not seen |
+| Macro F1 on a real webcam | 80% or more | Real use means a different camera, lighting and hands from the dataset |
+| Processing time per frame | 33 ms or less | Supports 30 frames per second video in real time |

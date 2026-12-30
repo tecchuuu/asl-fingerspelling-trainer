@@ -1,0 +1,41 @@
+= Chapter 2 | Problem
+== Problem Definition {#sec:problem-def}
+The task is **to classify the hand shape in one webcam frame as one of 24 letters**. It has to run in real time on an ordinary computer without a GPU, and it has to stay accurate with cameras, lighting and hands that are not in the training data.
+The model does not take the image itself. It takes the 21 hand landmarks that MediaPipe Hand Landmarker [Zhang et al., 2020] finds in the image. Each landmark has x, y and z coordinates, giving 21 x 3 = 63 numbers per hand. Figure {ref:fig:landmarks} shows where the 21 landmarks are.
+FIG {#fig:landmarks} fig_landmarks.png | width=2.6 | The 21 MediaPipe hand landmarks (0 is the wrist, 1 to 4 the thumb, 5 to 8 the index finger, 9 to 12 the middle finger, 13 to 16 the ring finger, 17 to 20 the little finger)
+TABLE {#tab:io} Model input and output | widths=20,40,40 | align=l,l,l | size=28
+| | Main model (MLP) | Comparison model (CNN) |
+| Input | 63 normalised numbers (21 landmarks x 3 coordinates) | 64 x 64 pixel RGB hand image, cropped around the landmarks |
+| Output | 24 scores (logits), turned into probabilities by softmax (25 in the version with the other class) | 24 scores, turned into probabilities by softmax |
+| What the user sees | The letter typed once the confidence rules are met (Chapter 4) | Used for comparison only, not in the app |
+== Data {#sec:data}
+=== The ASL Alphabet Dataset
+The training data comes from the ASL Alphabet dataset on Kaggle [grassknoted, 2018]: 87,000 colour images of 200 x 200 pixels in 29 classes of 3,000 images each, namely the letters A to Z plus space, del and nothing. This project uses only the 24 static letters, 72,000 images in total, and drops the following classes:
+- **J and Z** need hand movement, so a still image is not enough; they need a sequence model.
+- **space and del** are signs the dataset author made up; they are not ASL letters.
+- **nothing** has no hand in the image, so MediaPipe never finds one (0 of 300 images checked). In the app, the "no hand found" state already does this job.
+=== Finding the Hand Landmarks
+On the first pass over all 72,000 images, MediaPipe found a hand in only 77.3%. Most failures were backlit: a dark hand in front of a bright window. The author tried brightening the failed images and searching again. CLAHE, which boosts local contrast, recovered only 2.1%, while gamma correction (gamma 0.5), which lifts the dark parts of the whole image, recovered 43.0%. A backlit hand is evenly dark, so there is little local contrast for CLAHE to amplify. The final step therefore retries with a gamma-corrected image when no hand is found, giving **62,704 images (87.1%)** in total. Figure {ref:fig:gamma} shows recovered examples.
+FIG {#fig:gamma} fig_gamma.png | width=3.0 | Examples where MediaPipe found no hand at first but found one after gamma correction
+TABLE {#tab:data} Data summary | widths=60,40 | align=l,r | size=28
+| Item | Count |
+| Images in the whole dataset (29 classes) | 87,000 |
+| Images of the letters used (24 classes x 3,000) | 72,000 |
+| Hand found on the first pass | 55,689 (77.3%) |
+| Extra hands found after gamma correction | 7,015 |
+| Usable images in total | 62,704 (87.1%) |
+| Images per letter (fewest to most) | 1,788 (N) to 2,977 (F) |
+The letters with the most failures are N and M, fist shapes that hide the thumb under the other fingers. The data is therefore slightly imbalanced (about 1.7 times between the smallest and largest class), which is one reason macro F1 is the main metric (Chapter 6).
+== Train, Validation and Test Split {#sec:split}
+The dataset images were cut from videos, so images with neighbouring numbers are almost identical. In landmark space, neighbouring images are about 4 times closer to each other than random pairs. A random split would put near-duplicates in both the training and test sets and inflate the scores (data leakage). The author therefore used a **block split**: each letter's images are cut into consecutive blocks of 100, the blocks are shuffled, and each whole block goes to one set until each letter is split about 70/15/15. Near-duplicates always end up in the same set.
+To confirm that a random split really leaks, the author used a 1-nearest-neighbour classifier from scikit-learn [Pedregosa et al., 2011], which copies the answer of the most similar training example and is very sensitive to near-duplicates. It scored 98.8% accuracy with a random split but 96.4% with the block split, which fits near-duplicates leaking into the test set under a random split. All results in this report use the block split.
+TABLE {#tab:split} Size of each set | widths=30,25,45 | align=l,r,l | size=28
+| Set | Count | Use |
+| Train | 44,989 (71.7%) | Training; doubled to 89,978 with mirrored copies |
+| Validation | 9,132 (14.6%) | Choosing hyperparameters and early stopping |
+| Test | 8,583 (13.7%) | Evaluated once with the final model |
+| Real webcam | 216 | Testing only; recorded by the author, separate from the dataset (Section {ref:sec:webcam-set}) |
+== Real Webcam Test Set {#sec:webcam-set}
+The dataset's test set comes from the same signer in the same room, so it cannot show whether the model works with a real camera. The author therefore recorded a separate test set on a webcam: 3 sessions of 24 letters, 3 takes each, **216 samples** in total, under different conditions: room light with the right hand, room light with the left hand, and a dark room lit only by the screen with the right hand. This set was recorded before looking at any webcam results, letters were not re-recorded when the model got them wrong, and it was never used for training. Two other sets were recorded separately: the standard ASL shapes of T, K and P, 5 takes each (Section {ref:sec:data-audit}), and non-letter hand shapes for the other class (Chapter 4).
+== Findings from Checking the Data {#sec:data-audit}
+While preparing the test set, the author compared the dataset images with the standard ASL shapes and found that **the dataset's T is not the standard ASL T**. In the dataset the thumb sticks out to the side, while the standard shape tucks the thumb between the index and middle fingers. When the correct T was signed 5 times, the model rejected all 5 and predicted A. K and P in the dataset differ slightly from the standard, but the model still accepted the standard shapes 4 of 5 and 5 of 5 times. The app therefore shows a note on the letter T saying that it follows the dataset's shape, not the standard one.

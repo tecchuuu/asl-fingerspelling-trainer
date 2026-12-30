@@ -1,0 +1,39 @@
+= Chapter 3 | Solution and Method
+== Approach and Why It Was Chosen {#sec:approach}
+The approach **splits the work into two stages**. First, MediaPipe, a model Google has already trained, finds the hand and its 21 landmarks. Second, an MLP trained by the author reads the hand shape from those landmarks and decides which letter it is. The reasons for this approach are:
+1. **Robust to surroundings:** an image holds the hand plus the background, lighting, skin tone and clothing. A model that learns from images has to learn to ignore all of these, which is very hard when the data comes from one signer in one room. Landmarks remove them from the start, so the model sees only the hand shape.
+2. **Small model, modest data:** the input is only 63 numbers, so a model of about fifty thousand parameters is enough, and it trains in a few minutes on a CPU.
+3. **Real time on an ordinary computer:** MediaPipe is designed to run on phones and has a JavaScript version that runs in the browser, which the web app needs.
+To check that this approach is really worth it, the author trained **a CNN directly on hand images** as a comparison model, with the same data, the same split and the same training settings. The only difference between the two models is the input: landmarks versus pixels.
+== Data Preparation {#sec:prep}
+=== Normalisation
+MediaPipe outputs positions in the image, so the same hand shape at a different position or distance from the camera gives very different numbers. The author normalises the coordinates in three steps:
+1. **Fix the aspect ratio:** MediaPipe divides x by the image width and y by the image height, so on a 640 x 480 webcam image the hand looks stretched horizontally. This step multiplies x and z by the width-to-height ratio so every axis uses the same unit.
+2. **Move the wrist to the origin:** subtract the wrist coordinates (landmark 0) from every landmark, so the hand's position in the image no longer matters.
+3. **Divide by palm length:** palm length is the distance from the wrist to the base of the middle finger (landmark 0 to landmark 9), so hand size and distance from the camera no longer matter. This distance does not change when the fingers bend, unlike a bounding box, which shrinks a lot when the hand makes a fist.
+**Rotation is deliberately not removed**, because the hand's direction is part of the letter: P and Q point down, G and H point sideways. If every hand were rotated upright, P would look like K and G like H.
+The effect of normalisation was measured with a nearest centroid classifier, which learns nothing: it averages each letter and predicts the letter with the closest average. It scored 50.4% accuracy on raw coordinates and **85.4%** on normalised ones. With no learning involved, the gain comes purely from normalisation. Figure {ref:fig:normalize} shows 40 hands signing A before and after normalisation.
+FIG {#fig:normalize} normalize_before_after.png | width=6.0 | 40 hands signing A before normalisation (left, spread across the image) and after (right, wrist at the same point and the same size)
+=== Mirror Augmentation
+Almost the whole dataset is right-handed, but some learners are left-handed. The author therefore added a mirrored copy of every training sample (x becomes minus x), growing the training data from 44,989 to 89,978 samples. This replaces flipping by MediaPipe's left/right hand label, which is unreliable: on the all-right-handed dataset MediaPipe still labelled about 5% of hands as left. Mirroring is applied to the training set only.
+=== Data for the CNN
+The CNN uses 64 x 64 pixel hand images cropped around the landmarks with a 25% margin. The dataset images have a thin blue border, which is removed first so the CNN cannot use it as a clue that webcam images do not have. The crops use the same split as the MLP and get the same mirrored copies in the training set.
+== Training {#sec:training}
+Both models are built with PyTorch [Paszke et al., 2019] and trained on a CPU (AMD Ryzen 5 3600) with seed 42 every time so the results can be repeated. Every decision uses validation scores only; the test set is evaluated once with the final model. Table {ref:tab:train} summarises the training settings.
+TABLE {#tab:train} Training settings | widths=32,34,34 | align=l,l,l | size=28
+| Setting | Baseline (first MLP) | Final model (MLP and CNN) |
+| Loss function | Cross-entropy | Cross-entropy |
+| Optimizer | Adam | Adam |
+| Learning rate | 0.001, fixed | Starts at 0.001, halved by ReduceLROnPlateau (patience 2) |
+| Batch size | 32 | 64 |
+| Maximum epochs | 50 | 50 |
+| Early stopping | Stop when validation loss has not improved for 5 epochs | 8 epochs |
+| Dropout | 0.3 | 0.3 |
+| Model kept | Epoch with the lowest validation loss | Epoch with the lowest validation loss |
+The **loss function** is cross-entropy, the standard choice for multi-class classification. It is high when the model gives the right answer a low probability, so it measures both correctness and confidence. PyTorch's CrossEntropyLoss applies softmax internally, so the model outputs raw scores (logits) and takes class indices as labels (A = 0, B = 1, up to Y = 23).
+== Model Tuning and Optimization {#sec:tuning}
+Tuning was done on the MLP, starting from the **baseline**, the first untuned MLP (Adam, fixed learning rate 0.001, batch 32), and changing one setting at a time, compared by validation macro F1 and validation loss. There were three stages:
+1. **Optimizer and batch size:** Adam [Kingma & Ba, 2015] (learning rate 0.001) against SGD with momentum 0.9 (learning rate 0.01), each with batch 32 and 64, for 4 runs. The two optimizers use different learning rates because the value means different things: Adam scales each weight's step itself, while SGD multiplies the learning rate by the gradient directly, so each uses its usual default.
+2. **Learning-rate schedule:** ReduceLROnPlateau, which halves the learning rate when validation loss has not improved for 2 epochs, against a fixed learning rate.
+3. **Regularisation:** dropout 0.3 against 0.5, together with early stopping.
+The results of each stage and the loss and F1 curves during training are in Chapter 5, Section {ref:sec:r-tuning}.

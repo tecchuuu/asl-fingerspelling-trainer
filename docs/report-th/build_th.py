@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 import docx
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Inches
@@ -97,6 +98,19 @@ def centred(d, text, size=BODY, bold=False, before=0, after=0, page_break=False)
     return par
 
 
+def add_link(d, par, url):
+    """Append url to par as a clickable link (Word's hyperlink blue, underlined)."""
+    start = len(par.runs)
+    th.add_text(par, url, BODY, False, "0563C1")
+    runs = par.runs[start:]
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), d.part.relate_to(url, RT.HYPERLINK, is_external=True))
+    for run in runs:
+        run.font.underline = True
+        link.append(run._r)
+    par._p.append(link)
+
+
 def cover(d, c):
     todo = lambda key, label: c.get(key) or f"[[TODO {label}]]"   # noqa: E731
     centred(d, "การจำแนกท่ามือด้วย Deep Learning (MLP + CNN)", 40, True, before=600)
@@ -112,7 +126,10 @@ def cover(d, c):
     for key in ("department", "faculty", "university"):
         if c.get(key):
             centred(d, c[key])
-    centred(d, f"ลิงก์คลิปนำเสนอ: {todo('video_link', 'ใส่ลิงก์คลิปหลังอัปโหลด')}", before=360)
+    link = c.get("video_link")
+    par = centred(d, "ลิงก์คลิปนำเสนอ: " + ("" if link else "[[TODO ใส่ลิงก์คลิปหลังอัปโหลด]]"), before=360)
+    if link:
+        add_link(d, par, link)
 
 
 def toc(d):

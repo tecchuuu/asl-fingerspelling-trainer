@@ -1,0 +1,5 @@
+= Appendix A | Contribution
+This is a solo project. The author was responsible for every part of the work: data preparation, model training and evaluation, the web application, the report and the presentation.
+TABLE {#tab:contribution} Member contributions | widths=27,18,28,27 | align=l,c,l,l | size=28
+| Name | Student ID | Chapters written | Parts presented in the video |
+| {{name}} | {{student_id}} | Abstract, Chapters 1 to 7, References, Appendices | Introduction, Problem, Solution, Method, Model Architecture, Result, Evaluation |

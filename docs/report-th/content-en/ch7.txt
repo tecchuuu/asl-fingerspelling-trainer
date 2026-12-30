@@ -1,0 +1,21 @@
+= Chapter 7 | Conclusion
+== Summary {#sec:summary}
+This project built a real-time ASL fingerspelling checker for the 24 static letters on a webcam. It splits the work into two stages: MediaPipe finds 21 hand landmarks, and an MLP trained by the author classifies the hand shape from them. Table {ref:tab:results} compares the results with the targets.
+TABLE {#tab:results} Results against the targets | widths=40,22,22,16 | align=l,c,c,c | size=28
+| Aspect | Target | Result | Met |
+| Macro F1 on the dataset's test set | 90% or more | 98.1% | Yes |
+| Macro F1 on a real webcam | 80% or more | 93.1% | Yes |
+| Processing time per frame | 33 ms or less | 10.8 ms | Yes |
+There are three main findings:
+1. **Landmarks hold up on a real camera far better than images:** on the dataset the two models are only 2 points apart, but on the webcam the MLP scores 93.1% and the CNN 16.0%. Measuring only on the dataset's test set could pick the wrong model.
+2. **Tuning helped convergence and stability:** Adam and SGD with momentum reach the same quality, but Adam converges much faster. The learning-rate schedule cut validation loss by 11%, and F1 rose from 96.45% to 96.81%.
+3. **The remaining errors come from the data, not the model:** fist shapes where MediaPipe cannot see the knuckles, a camera angle the dataset does not have, and a T that is not the standard shape.
+Beyond the model, the project delivered a working web app for learning, practice, quizzes and progress tracking, a practice tool that takes repeated checking off the teacher, as the objectives set out.
+== Limitations {#sec:summary-limits}
+The main limitations are testing with only one signer, the dataset's non-standard T, the camera angle that makes Q predicted as P, and no support yet for letters that need movement (details in Section {ref:sec:limits}).
+== Future Work {#sec:future}
+- Test with several signers, and add training data from several people and camera angles.
+- Re-record T with the correct shape from several signers and retrain the model.
+- Add J and Z with a sequence model such as an LSTM or GRU over about 1 second of landmarks, which stays small because each frame is only 63 numbers.
+- Combine the CNN with the MLP for the fist letters only (M, N, S, T), where images see details that landmarks lose.
+- Try the app with real learners, and build a Thai Sign Language version once a dataset exists.

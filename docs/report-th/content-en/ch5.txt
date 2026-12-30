@@ -1,0 +1,63 @@
+= Chapter 5 | Result
+== Tuning Results {#sec:r-tuning}
+=== Optimizer and Batch Size
+Table {ref:tab:opt} and Figure {ref:fig:opt} show the two optimizers at two batch sizes. All four runs are within 0.25 points of validation macro F1 of each other, about the same as the run-to-run noise, so neither optimizer can be called more accurate. The clear difference is **convergence speed**: Adam reaches about 94% F1 by epoch 2 or 3, while SGD with momentum at batch 64 needs about 8 epochs to get there and 30 epochs to reach its best, because Adam scales each weight's step itself while SGD uses one learning rate for every weight. Batch 64 also gives smoother curves than batch 32 for both optimizers, since a larger batch averages out more of each step's noise. **Adam at batch 64** was chosen.
+TABLE {#tab:opt} Optimizer and batch size comparison (validation set) | widths=34,12,16,16,22 | align=l,c,c,c,c | size=28
+| Optimizer (learning rate) | Batch | Val F1 | Val loss | Best epoch |
+| Adam (0.001), baseline | 32 | 96.45% | 0.1175 | 9 |
+| **Adam (0.001)** | **64** | **96.60%** | **0.1133** | 20 |
+| SGD with momentum (0.01) | 32 | 96.37% | 0.1204 | 15 |
+| SGD with momentum (0.01) | 64 | 96.44% | 0.1161 | 30 |
+FIG {#fig:opt} optimizer_comparison.png | width=6.3 | Validation loss (left) and validation macro F1 (right) per epoch for Adam and SGD with momentum at batch 32 and 64; dots mark the best epoch
+=== Learning-rate Schedule and Dropout
+With a fixed learning rate the curves keep swinging after about epoch 10 (validation loss between 0.11 and 0.16), a sign that the steps are too big to settle. ReduceLROnPlateau halved the learning rate 6 times during training (from 0.001 to about 0.000016), **cutting validation loss by 11%** (from 0.1133 to 0.1013) and stopping the swings, as Table {ref:tab:sched} and Figure {ref:fig:sched} show. With the same seed, the two runs are identical until the first learning-rate cut, so the difference comes from the schedule alone.
+A lesson from the first attempt: with early stopping at 5 epochs, training stopped only 1 epoch after the first learning-rate cut, before the smaller learning rate could help. Early stopping's patience has to be larger than the scheduler's, so both runs were redone with patience 8.
+With the schedule, training loss dropped to 0.034 while validation loss stayed at 0.101, so the author tried stronger dropout of 0.5. Both values got worse and training loss rose to 0.078, because switching off half the units in a small network makes the model underfit. Dropout stayed at 0.3.
+TABLE {#tab:sched} Effect of the learning-rate schedule and dropout (Adam, batch 64, early stopping 8 epochs) | widths=40,15,15,15,15 | align=l,c,c,c,c | size=28
+| Setting | Val F1 | Val loss | Train loss | Best epoch |
+| Fixed learning rate, dropout 0.3 | 96.60% | 0.1133 | 0.073 | 20 |
+| **ReduceLROnPlateau, dropout 0.3** | **96.81%** | **0.1013** | 0.034 | 44 |
+| ReduceLROnPlateau, dropout 0.5 | 96.51% | 0.1165 | 0.078 | 45 |
+FIG {#fig:sched} schedule_dropout.png | width=6.3 | Validation loss and validation macro F1: fixed learning rate against ReduceLROnPlateau, and dropout 0.3 against 0.5
+=== Before and After Tuning
+TABLE {#tab:beforeafter} Before and after tuning (validation set) | widths=26,44,15,15 | align=l,l,c,c | size=28
+| Stage | Setting | Val F1 | Val loss |
+| Baseline | Adam, batch 32, fixed learning rate, patience 5 | 96.45% | 0.1175 |
+| After choosing the batch | Adam, batch 64 | 96.60% | 0.1133 |
+| **Final model** | **Add ReduceLROnPlateau, patience 8** | **96.81%** | **0.1013** |
+Tuning raised validation F1 from 96.45% to 96.81% and cut validation loss by 14%. More important than the F1 number is that training converges faster and more stably, since the model was already close to this dataset's ceiling at the baseline.
+== Results on the Dataset's Test Set {#sec:r-test}
+The final models were evaluated once on the 8,583-sample test set. Both pass the 90% target, as Table {ref:tab:test} shows. The MLP beats the CNN by 2.1 points with about half the parameters and about 20 times faster predictions. Figure {ref:fig:mlpcnn} shows the training curves of both models.
+TABLE {#tab:test} Results on the dataset's test set | widths=28,18,18,18,18 | align=l,c,c,c,c | size=28
+| Model | Macro F1 | Accuracy | Parameters | Time per sample |
+| **MLP (landmarks)** | **98.1%** | **98.3%** | **52,376** | **0.07 ms** |
+| CNN (hand images) | 96.0% | 96.2% | 96,792 | 1.43 ms |
+FIG {#fig:mlpcnn} mlp_vs_cnn.png | width=6.3 | Validation loss and macro F1 during training for the MLP and the CNN with the same settings
+Test scores are slightly higher than validation scores for both models (MLP 98.1% against 96.8%) because the blocks drawn into the test set happen to be slightly easier. This affects both models in the same direction, so the comparison still holds, but the absolute numbers should be read with about 1 to 2 points of margin.
+== Results on a Real Webcam {#sec:r-webcam}
+Table {ref:tab:webcam} and Figure {ref:fig:webcam} show the results on the 216 webcam samples. **The MLP passes the 80% target in every condition**, with 93.1% overall. In normal light with the right hand it scores 98.6%, the same as on the dataset; the left hand drops 7 points and the dark room 12 points, but both remain usable. **The CNN falls to 16.0%**, and in the dark room its accuracy is 4.2%, the same as guessing among 24 letters.
+TABLE {#tab:webcam} Macro F1 on a real webcam (one signer) against the dataset's test set | widths=46,12,21,21 | align=l,c,c,c | size=28
+| Test condition | Samples | MLP | CNN |
+| Room light, right hand | 72 | **98.6%** | 17.4% |
+| Room light, left hand | 72 | **91.3%** | 18.1% |
+| Dark room (screen light), right hand | 72 | **87.0%** | 0.8% |
+| **All webcam** | **216** | **93.1%** | **16.0%** |
+| Dataset test set (for comparison) | 8,583 | 98.1% | 96.0% |
+FIG {#fig:webcam} webcam_vs_dataset.png | width=5.6 | Macro F1 on the dataset's test set against each webcam session; the dashed line is the 80% target
+== Speed and Browser Check {#sec:r-speed}
+- **Time per frame:** the whole system takes a median of **10.8 ms per frame** (95th percentile 13.2 ms), measured over 1,342 frames on a desktop CPU (AMD Ryzen 5 3600), about 3 times faster than the 33 ms target. MediaPipe takes 10.6 ms (98%); normalisation, the MLP and the pinch guard together take only 0.25 ms.
+- **Frame rate:** in normal room light the webcam delivers about 16 frames per second, probably because the camera uses longer exposures in dim light, while the system could handle about 90. The camera is the bottleneck, not the model.
+- **Browser against Python:** the web app runs MediaPipe's JavaScript version in the browser, not the Python version used to prepare the training data. The author fed the same 26 frames, covering all 24 letters, to both versions. Both gave the same letter on 26 of 26 frames, and the landmark positions differed by a median of only 3 pixels.
+== Effect of the Other Class and the Pinch Guard {#sec:r-other}
+Table {ref:tab:other} shows the effect of adding the other class and the pinch guard (Section {ref:sec:post}). The last column is the share of frames where the hand was not signing but the model predicted a letter with confidence of 0.8 or more, enough for the gate to type it. This share fell from 69% to 7.5%, at the cost of 2.1 points of webcam macro F1. For a practice tool, letters typing themselves while the hand rests is a worse problem than a small drop in accuracy, so the app uses the model in the last row.
+TABLE {#tab:other} Effect of the other class and the pinch guard | widths=31,15,15,19,20 | align=l,c,c,c,c | size=28
+| Model | Dataset F1 | Webcam F1 | Resting hands classed as other | Resting hands that would be typed as a letter |
+| MLP, 24 classes | 98.1% | 93.1% | 0% | 69.2% (mostly F) |
+| MLP and the other class | 98.0% | 87.7% | 85.1% | 7.5% |
+| **MLP, other class and pinch guard** | **98.0%** | **91.0%** | **84.6%** | **7.5%** |
+== Example Results {#sec:r-examples}
+Figure {ref:fig:examples} shows real webcam examples the MLP got right, with their confidence. They are drawn as hand skeletons from the landmarks, which is what the model actually sees. Wrong predictions are analysed in Chapter 6.
+FIG {#fig:examples} fig_examples.png | width=6.3 | Real webcam examples (room light, right hand) that the MLP got right; the number in brackets is the confidence
+=== Use in the Web Application
+The web app is built with React and FastAPI. It has a Learn page that shows each letter's shape with tips, a Practice page for spelling words in 7 categories, an Exam page that only scores letters signed right the first time, a free spelling page, a learner progress page with per-letter accuracy, and a dashboard for teachers. Every typed letter is logged in a SQLite database.
+To show what the teacher dashboard is for, the author **simulated** a class of 20 learners over 4 weeks. Learner behaviour (skill, how often they practise, learning rate) is made up, but the rate at which the app accepts each letter was measured with the real app on a webcam. In the simulation, learners mastered a median of 19 of 24 letters and exam scores rose from 77% to 83%. The dashboard splits the letters learners struggle with into two groups that a teacher fixes differently: **model limits** (O, Q and S, which the app often rejects) and **content gaps** (T and X, which appear in no practice word and so get little practice). The simulated class's 43.9 practice hours equal about 4.4 hours of teacher time for practice groups of 10. All numbers in this part come from the simulation and assumed values.

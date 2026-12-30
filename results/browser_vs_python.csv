@@ -25,3 +25,5 @@ time,browser_letter,browser_conf,python_letter,python_conf,same_letter,mean_xy_d
 "(transcribed from the check page, 2026-10-19)",W,1.00,W,1.00,True,3.4,
 "(transcribed from the check page, 2026-10-19)",X,0.95,X,0.97,True,2.7,
 "(transcribed from the check page, 2026-10-19)",Y,0.96,Y,0.98,True,6.1,
+2026-12-05T02:46:12,U,0.947,U,0.939,True,2.42,0.0232
+2026-12-05T02:46:18,C,0.864,C,0.918,True,2.51,0.0276

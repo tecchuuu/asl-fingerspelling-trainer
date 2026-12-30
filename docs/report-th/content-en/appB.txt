@@ -1,0 +1,16 @@
+= Appendix B | Source Code and Running the Program
+== Source Code
+All source code is in the GitHub repository https://github.com/tecchuuu/asl-fingerspelling-trainer, explained in README.md. Every experiment run is logged in results/runs.csv, and the findings with the reason for every decision are recorded in results/RESULTS.md.
+TABLE {#tab:files} Main files in the repository | widths=32,68 | align=l,l | size=28
+| File | Purpose |
+| src/extract.py | Finds landmarks in the dataset images with MediaPipe, retrying with gamma correction |
+| src/normalize.py | Normalises landmarks; used both in training and in the app |
+| src/dataset.py | Splits the data into blocks and adds mirrored copies |
+| src/models.py | The MLP and CNN architectures |
+| src/train.py | Training loop: optimizer, batch size, learning-rate schedule, dropout and early stopping |
+| src/evaluate.py, src/evaluate_webcam.py | Evaluation on the test set and on the real webcam |
+| src/gate.py, web/src/lib/gate.js | The gate that types letters, in Python and JavaScript |
+| app/main.py | FastAPI server that runs the MLP for the web app |
+| web/ | The React web app |
+== Running the Program
+It needs Python 3.12, Node.js 22 or later and a webcam. Installation steps are in README.md. After installing, run demo.bat, which builds the web app and starts the server, then open http://127.0.0.1:8000 in a browser and allow camera access.

@@ -1,0 +1,50 @@
+= Chapter 6 | Evaluation
+== Metrics and Why They Were Chosen {#sec:metrics}
+The main metric is **macro F1**: F1 is computed for each letter separately and then averaged with equal weight for every letter. A letter's F1 combines precision (when the model says this letter, how often it is right) and recall (of all the real cases of this letter, how many the model catches). There are two reasons for this choice. First, the data is imbalanced: N has about 1.7 times less data than F, and overall accuracy would be dominated by the letters with more data. Second, every letter matters equally to a learner; a model that cannot do M and N should not look good just because the other letters are fine. Table {ref:tab:metrics} summarises the supporting metrics.
+TABLE {#tab:metrics} Metrics used in the project | widths=28,40,32 | align=l,l,l | size=28
+| Metric | Used for | Reason |
+| Macro F1 | Main metric on validation, test and webcam | Weights every letter equally, so a weak letter cannot hide |
+| Accuracy | Reported alongside | Easy to understand and to compare with other work |
+| Cross-entropy loss | Early stopping, the scheduler and model selection | Measures both correctness and confidence; changes more finely than F1 |
+| Confusion matrix and per-letter F1 | Finding which letter pairs the model confuses | Shows where the errors are, not just how many |
+| Time per frame (ms) | Checking that the system runs in real time | The system must keep up with 30 frames per second video |
+== How the Evaluation Was Run {#sec:protocol}
+To make the evaluation trustworthy, the author set these rules:
+1. Every decision, including optimizer, batch, schedule, dropout and model selection, uses the **validation** set only.
+2. The **test** set is used once with the final models, with the same samples for both the MLP and the CNN.
+3. The **webcam** set was recorded before looking at any results. During recording only the overall score was checked, not per-letter results, so no letter was re-recorded to fix a mistake, and the set was never used for training.
+4. The standard ASL shapes of T, K and P were recorded separately and are not counted in the main score, because they measure a difference in the dataset's shapes, not the model's robustness.
+== Comparison with the Baseline {#sec:vs-baseline}
+In the brief, the baseline is the first model that runs and gives initial results. Here it is the first untuned MLP (Adam, batch 32, fixed learning rate), with validation macro F1 of 96.45% and validation loss of 0.1175. The tuned model reaches 96.81% and 0.1013 (Table {ref:tab:beforeafter}).
+The honest conclusion is that **tuning helped convergence and stability more than accuracy**. F1 rose by only 0.36 points because the baseline was already close to this dataset's ceiling. What clearly changed is that validation loss fell by 14% and the curves stopped swinging. For the optimizers, the correct conclusion is that Adam converges much faster at the same quality, not that Adam is more accurate than SGD with momentum. The remaining errors come from the data (Section {ref:sec:errors}), which hyperparameter tuning cannot fix.
+== Comparison with Another Model (CNN) {#sec:vs-cnn}
+The most important result of the project is that **on the dataset's test set the two models are only 2 points apart (98.1% against 96.0%), but on a real webcam they are about 77 points apart (93.1% against 16.0%)**. Looking only at dataset scores, either model would do; only the webcam test shows which one actually works.
+The CNN result is not a code bug. The same code scores 97.7% on the dataset's hand crops, and the webcam crops were checked by eye and are cropped correctly around the hand. The cause is that webcam images differ from the dataset in everything except the hand shape: a different person's skin tone, a background of chair and curtains instead of a bright wall, a higher camera angle, and in the dark room a much darker image (mean pixel brightness 111 in the dataset, 146 in room light, 60 in the dark room). The CNN learned what one person's hand looks like in one room, while the MLP only sees finger positions, which are the same on every camera. The gap between training and validation accuracy tells the same story: 4.2 points for the CNN (99.7% against 95.5%) and only 1.9 points for the MLP (99.0% against 97.1%).
+The CNN is not worse on every letter, though. On the dataset's test set it does better on M and N (94.0% and 94.8% against the MLP's 91.8% and 93.8%), because pixels still show the knuckles that landmarks lose. The two kinds of input could therefore complement each other, which is a direction for future work.
+== Error Analysis {#sec:errors}
+=== On the Dataset's Test Set
+Figures {ref:fig:cm} and {ref:fig:perletter} show the confusion matrices and per-letter F1 of both models. The two models get different letters wrong, as Table {ref:tab:confusions} shows.
+TABLE {#tab:confusions} Hardest letters on the dataset's test set | widths=30,35,35 | align=l,l,l | size=28
+| | MLP | CNN |
+| Lowest F1 | M 91.8%, N 93.8%, S 97.6% | H 87.0%, A 87.4%, G 89.9% |
+| Most confused pair | N predicted as M (5.9% of N) | H predicted as G (18.6% of H) |
+| Other pairs | Q as P 3.2%, M as N 2.8%, S as I 2.5% | A as L 9.2%, V as W 6.6%, I as R 5.9% |
+- **The MLP confuses M and N:** both are fists with the thumb hidden under the other fingers, differing only in how many fingers fold over it (3 against 2). In a fist the fingertips overlap, so MediaPipe has to guess where the hidden knuckles are and the landmarks for M and N come out similar. This is the same reason M and N had the most failed hand detections during data preparation.
+- **The CNN confuses H and G:** both point sideways; G sticks out the index finger and H the index and middle fingers together. In a 64 x 64 image two stacked fingers look like one thick finger, while landmarks give each fingertip separately, so the MLP rarely confuses this pair (1.7%).
+FIG {#fig:cm} confusion_matrices.png | width=6.3 | Confusion matrices of the MLP and the CNN on the dataset's test set
+FIG {#fig:perletter} per_letter_f1.png | width=6.3 | Per-letter macro F1 of the MLP and the CNN on the dataset's test set
+=== On a Real Webcam
+On the webcam, the MLP's main weakness moves from M and N to letters affected by the camera angle. Figure {ref:fig:errors} shows wrong predictions, with the webcam hand skeleton (red) next to representative skeletons from the dataset for the true letter and the predicted letter (blue).
+FIG {#fig:errors} fig_errors.png | width=4.9 | MLP mistakes on the webcam (left) against representative dataset hands for the true letter (middle) and the predicted letter (right); the number in brackets is the confidence of the wrong prediction
+- **Q predicted as P (6 of 9 times):** both point down. The author's camera is mounted high and looks down, an angle the dataset does not have (its camera is level with the hand). Seen from above, fingers pointing down look shorter and hide each other, so MediaPipe has to guess the knuckle positions. On the test set this is already the MLP's second most confused pair (3.2%); the camera angle makes it much worse.
+- **S predicted as E and Y predicted as V (3 of 9 times each):** S and E are fists that differ only in the thumb position, which landmarks separate poorly in a fist. Seen from above, Y's spread thumb and little finger look like the two raised fingers of V.
+- **The standard T predicted as A (5 of 5 times):** the cause is not the model but the dataset's labels. The dataset's T is not the standard shape (Section {ref:sec:data-audit}). The correct T has the thumb against the index finger in a fist, so it is closer to the dataset's A than to its T.
+- **O predicted as C after adding the other class (6 of 9 times):** this side effect was hidden in the average macro F1 and only showed up in the per-letter results, so per-letter results must be checked every time the model changes.
+An important point is that some mistakes are highly confident (Y as V and T as A at 1.00). The gate's confidence threshold only blocks uncertain predictions; it cannot block mistakes caused by the data or the camera angle. Per-letter webcam numbers come from only 9 samples per letter, so one mistake is worth 11 points and they should be read as trends only.
+== Limitations {#sec:limits}
+- **One signer:** all 216 webcam samples come from the author, and the training data comes from a few signers in one room. Results with other people's hands may differ.
+- **The dataset's T is not the standard shape:** the app will not accept the correct T; it currently shows a note about this.
+- **Camera angle:** letters that point down (Q and P) work poorly when the camera looks down from above.
+- **The other class was trained from one camera angle:** this makes O predicted as C more often.
+- **No J, Z or fast spelling:** letters that need movement and fast continuous spelling need a sequence model such as an LSTM.
+- **The class in the teacher dashboard is simulated:** it has not been tried with real learners.
